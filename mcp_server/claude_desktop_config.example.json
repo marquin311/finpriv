@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "finpriv-readonly": {
+      "command": "python",
+      "args": ["e:/Finanças/mcp_server/server.py"],
+      "env": {
+        "FINPRIV_API_URL": "http://localhost:8000",
+        "READONLY_API_KEY": "change-me-readonly-api-key-finpriv"
+      }
+    }
+  }
+}
