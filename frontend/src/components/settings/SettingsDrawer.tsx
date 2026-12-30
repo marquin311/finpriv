@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   Download,
+  Lock,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api/client';
+import { useAuth } from '../../contexts/AuthContext';
 import type { CategorizationRuleItem, PluggyConnectedItem, SyncLogItem } from '../../types/api';
 
 interface SettingsDrawerProps {
@@ -23,13 +25,21 @@ interface AiStatusResp {
 }
 
 export function SettingsDrawer({ open, onClose, onDataChanged }: SettingsDrawerProps) {
-  const [tab, setTab] = useState<'connections' | 'rules' | 'ai'>('connections');
+  const { user, refreshUser } = useAuth();
+  const [tab, setTab] = useState<'connections' | 'rules' | 'ai' | 'account'>('connections');
   const [items, setItems] = useState<PluggyConnectedItem[]>([]);
   const [logs, setLogs] = useState<SyncLogItem[]>([]);
   const [rules, setRules] = useState<CategorizationRuleItem[]>([]);
   const [aiStatus, setAiStatus] = useState<AiStatusResp | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const [accName, setAccName] = useState('');
+  const [accEmail, setAccEmail] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<'expense' | 'income' | 'transfer'>('expense');
@@ -45,9 +55,15 @@ export function SettingsDrawer({ open, onClose, onDataChanged }: SettingsDrawerP
   useEffect(() => {
     if (open) {
       setFeedback(null);
+      setErrorMsg(null);
+      setAccName(user?.full_name || '');
+      setAccEmail(user?.email || '');
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
       loadAll();
     }
-  }, [open]);
+  }, [open, user?.email, user?.full_name]);
 
   if (!open) return null;
 
@@ -126,6 +142,34 @@ export function SettingsDrawer({ open, onClose, onDataChanged }: SettingsDrawerP
     onDataChanged();
   };
 
+  const handleUpdateCredentials = async (e: FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    setErrorMsg(null);
+    if (newPassword && newPassword !== confirmPassword) {
+      setErrorMsg('A nova senha e a confirmação não coincidem.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.put('/auth/credentials', {
+        current_password: currentPassword,
+        new_email: accEmail.trim() || undefined,
+        full_name: accName.trim() || undefined,
+        new_password: newPassword || undefined,
+      });
+      await refreshUser();
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setFeedback('Credenciais atualizadas com sucesso! Use seu novo e-mail e senha nos próximos acessos.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erro ao atualizar credenciais.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
       <div className="flex h-full w-full flex-col border-l border-border bg-surface shadow-2xl sm:max-w-lg">
@@ -139,11 +183,12 @@ export function SettingsDrawer({ open, onClose, onDataChanged }: SettingsDrawerP
           </button>
         </div>
 
-        <div className="flex gap-2 border-b border-border px-4 py-2">
+        <div className="flex flex-wrap gap-1.5 border-b border-border px-4 py-2">
           {[
-            { id: 'connections', label: 'Conexões & Backup' },
-            { id: 'rules', label: 'Regras & Categorias' },
+            { id: 'connections', label: 'Conexões' },
+            { id: 'rules', label: 'Regras' },
             { id: 'ai', label: 'IA & Privacidade' },
+            { id: 'account', label: 'Conta & Senha' },
           ].map((t) => (
             <button
               key={t.id}
@@ -164,6 +209,11 @@ export function SettingsDrawer({ open, onClose, onDataChanged }: SettingsDrawerP
           {feedback && (
             <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200">
               {feedback}
+            </div>
+          )}
+          {errorMsg && (
+            <div className="rounded-xl border border-red-500/35 bg-red-500/10 p-3 text-xs text-red-200">
+              {errorMsg}
             </div>
           )}
 
@@ -311,6 +361,77 @@ export function SettingsDrawer({ open, onClose, onDataChanged }: SettingsDrawerP
                   </div>
                 ))}
             </div>
+          )}
+
+          {tab === 'account' && (
+            <form onSubmit={handleUpdateCredentials} className="space-y-3 rounded-xl border border-border bg-canvas/60 p-4 text-xs">
+              <div className="flex items-center gap-2 text-slate-200 font-semibold">
+                <Lock className="h-4 w-4 text-emerald-400" />
+                <span>Alterar e-mail e senha de acesso</span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Troque o login padrão por seu e-mail pessoal e uma senha forte (Argon2id + cookie HttpOnly).
+              </p>
+              <div>
+                <label className="mb-1 block text-slate-400">Nome</label>
+                <input
+                  value={accName}
+                  onChange={(e) => setAccName(e.target.value)}
+                  className="input-field"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-400">E-mail de login</label>
+                <input
+                  type="email"
+                  value={accEmail}
+                  onChange={(e) => setAccEmail(e.target.value)}
+                  className="input-field"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-400">Senha atual (obrigatória)</label>
+                <input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="input-field"
+                  required
+                  autoComplete="current-password"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-slate-400">Nova senha (opcional, mín. 8 caracteres)</label>
+                <input
+                  type="password"
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="input-field"
+                  placeholder="Deixe em branco para manter a atual"
+                  autoComplete="new-password"
+                />
+              </div>
+              {newPassword && (
+                <div>
+                  <label className="mb-1 block text-slate-400">Confirmar nova senha</label>
+                  <input
+                    type="password"
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="input-field"
+                    required
+                    autoComplete="new-password"
+                  />
+                </div>
+              )}
+              <button type="submit" disabled={busy} className="btn-primary w-full py-2">
+                {busy ? 'Salvando...' : 'Salvar novas credenciais'}
+              </button>
+            </form>
           )}
         </div>
       </div>

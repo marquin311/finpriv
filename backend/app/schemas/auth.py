@@ -19,3 +19,10 @@ class UserResponse(BaseModel):
     is_active: bool
 
     model_config = {"from_attributes": True}
+
+
+class CredentialsUpdateRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=200)
+    new_email: str | None = Field(default=None, min_length=3, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    new_password: str | None = Field(default=None, min_length=8, max_length=200)
+    full_name: str | None = Field(default=None, min_length=2, max_length=160)

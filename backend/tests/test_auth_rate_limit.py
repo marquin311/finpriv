@@ -39,3 +39,47 @@ def test_brute_force_rate_limit_blocks_after_5_failures(client: TestClient):
     assert blocked.status_code == 429
     assert "retry-after" in blocked.headers
     assert int(blocked.headers["retry-after"]) >= 1
+
+
+def test_update_credentials_requires_current_password_and_rotates_login(client: TestClient):
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@finpriv.local", "password": "FinPriv@2026!"},
+    )
+    assert login_resp.status_code == 200
+
+    bad_pw = client.put(
+        "/api/v1/auth/credentials",
+        json={
+            "current_password": "wrong-current-password",
+            "new_email": "owner@finpriv.example",
+            "new_password": "NewStrongPassword!99",
+        },
+    )
+    assert bad_pw.status_code == 400
+
+    ok_update = client.put(
+        "/api/v1/auth/credentials",
+        json={
+            "current_password": "FinPriv@2026!",
+            "new_email": "owner@finpriv.example",
+            "new_password": "NewStrongPassword!99",
+            "full_name": "Titular Seguro",
+        },
+    )
+    assert ok_update.status_code == 200
+    assert ok_update.json()["email"] == "owner@finpriv.example"
+    assert ok_update.json()["full_name"] == "Titular Seguro"
+
+    client.post("/api/v1/auth/logout")
+    old_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@finpriv.local", "password": "FinPriv@2026!"},
+    )
+    assert old_login.status_code == 401
+
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "owner@finpriv.example", "password": "NewStrongPassword!99"},
+    )
+    assert new_login.status_code == 200

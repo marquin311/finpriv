@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, UserResponse
+from app.schemas.auth import CredentialsUpdateRequest, LoginRequest, RegisterRequest, UserResponse
 from app.security.auth import (
     clear_auth_cookie,
     create_access_token,
@@ -92,4 +92,41 @@ def logout(response: Response):
 
 @router.get("/me", response_model=UserResponse)
 def me(current_user: User = Depends(get_current_user)):
+    return current_user
+
+
+@router.put("/credentials", response_model=UserResponse)
+def update_credentials(
+    payload: CredentialsUpdateRequest,
+    response: Response,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Senha atual incorreta.",
+        )
+
+    if payload.new_email:
+        new_email = payload.new_email.lower().strip()
+        if new_email != current_user.email:
+            existing = db.scalars(select(User).where(User.email == new_email)).first()
+            if existing and existing.id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Já existe outro usuário com este e-mail.",
+                )
+            current_user.email = new_email
+
+    if payload.full_name:
+        current_user.full_name = payload.full_name.strip()
+
+    if payload.new_password:
+        current_user.password_hash = hash_password(payload.new_password)
+
+    db.commit()
+    db.refresh(current_user)
+    token = create_access_token(user_id=current_user.id, email=current_user.email)
+    set_auth_cookie(response, token)
     return current_user

@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 export function LoginPage() {
   const { login } = useAuth();
-  const [email, setEmail] = useState('admin@finpriv.local');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,14 +96,6 @@ export function LoginPage() {
             <Lock className="h-4 w-4" />
             {submitting ? 'Entrando...' : 'Entrar com segurança'}
           </button>
-
-          <div className="rounded-xl border border-border bg-canvas/70 p-3 text-[11px] text-slate-400">
-            <p className="font-medium text-slate-300">Ambiente local / Demo</p>
-            <p className="mt-0.5">
-              E-mail: <code className="text-emerald-400">admin@finpriv.local</code> · Senha:{' '}
-              <code className="text-emerald-400">FinPriv@2026!</code>
-            </p>
-          </div>
         </form>
 
         <p className="mt-6 text-center text-[11px] text-slate-500">
